@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Route Visualizer &amp; Pathfinding Simulator</title>
+  <!-- Fonts are optional: the UI falls back to system fonts when offline -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Leaflet (real map): local copy in lib/ first (Leaflet 2 global build), CDN 1.9.4 as fallback.
+       Map tiles and routing always need internet. -->
+  <link rel="stylesheet" href="lib/leaflet.css"
+        onerror="this.onerror=null;this.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css'">
+  <script src="lib/leaflet-global.js"></script>
+  <script>window.L || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"><\/script>');</script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ============ HEADER ============ -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></svg></div>
+      <div>
+        <h1>Smart Route Visualizer <span class="chip">v2.4 Lab</span><span class="ping"></span></h1>
+        <p>Pathfinding Simulator &bull; Graph Algorithms Project</p>
+      </div>
+    </div>
+
+    <div class="ribbon">
+      <span><em>Algorithm:</em> <b id="badgeAlgo" class="tag-blue">Dijkstra</b></span>
+      <i class="sep"></i>
+      <span><em>Graph:</em> <b id="badgeGraph" class="mono">0 nodes · 0 edges</b></span>
+      <i class="sep"></i>
+      <span><em>Status:</em> <b id="badgeStatus" class="status ready">● Ready</b></span>
+    </div>
+
+    <div class="header-actions">
+      <div class="seg"><button id="btnViewGraph" class="active">Abstract Graph</button><button id="btnViewMap">Real Map</button></div>
+      <div class="menu-wrap">
+        <button id="btnMenu" class="btn ghost">Graph Presets ▾</button>
+        <div id="mapMenu" class="menu hidden">
+          <button id="btnSample">Load Sample City Map <small>8 nodes</small></button>
+          <button id="btnRandom">Random Preset Graph <small>random</small></button>
+        </div>
+      </div>
+      <button id="btnGuide" class="btn blue-ghost">Project Guide</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- ============ SIDEBAR CONTROLS ============ -->
+    <aside class="sidebar">
+      <!-- City picker: visible in Real Map mode only -->
+      <section class="card hidden" id="cityCard">
+        <div class="card-head"><label>City (India)</label><span class="muted mono">real map</span></div>
+        <select id="citySel"></select>
+        <div class="search"><input id="citySearch" type="text" placeholder="Search any Indian city or place..."><button id="btnCityGo" class="btn">Go</button></div>
+      </section>
+
+      <!-- Traffic-aware routing: Real Map mode only -->
+      <section class="card hidden" id="trafficCard">
+        <div class="card-head"><label>Route Cost</label><span class="tag warn">Traffic simulated</span></div>
+        <select id="routeBy">
+          <option value="km">Shortest distance (km)</option>
+          <option value="time">Fastest time, no traffic (min)</option>
+          <option value="traffic" selected>Fastest time with traffic (min)</option>
+        </select>
+        <button id="btnTraffic" class="btn wide" style="margin-top:10px">↻ New Traffic Pattern</button>
+        <div class="tlegend"><span><i style="background:#22c55e"></i>Light</span><span><i style="background:#fbbf24"></i>Moderate</span><span><i style="background:#f43f5e"></i>Heavy</span></div>
+        <p class="desc">Free map services have no live traffic, so congestion is simulated for each road. Distances and free-flow times come from real routes.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><label>Algorithm</label><span id="algoTag" class="tag ok">Optimal Guaranteed</span></div>
+        <select id="algo">
+          <option value="dijkstra">Dijkstra's Algorithm</option>
+          <option value="bfs">Breadth-First Search (BFS)</option>
+          <option value="dfs">Depth-First Search (DFS)</option>
+        </select>
+        <p id="algoDesc" class="desc"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><label>Interactive Canvas Tool</label><span class="muted mono">click &amp; drag</span></div>
+        <div class="tool-grid">
+          <div class="tool static"><b>＋</b> Click: add node</div>
+          <div class="tool static"><b>↔</b> Drag: add edge</div>
+          <button id="btnSource" class="tool"><span class="dot blue"></span> Select Source</button>
+          <button id="btnTarget" class="tool"><span class="dot red"></span> Select Target</button>
+        </div>
+        <div class="coords mono">
+          <span><span class="dot blue"></span> Source: <b id="mSource">–</b></span>
+          <span><span class="dot red"></span> Target: <b id="mTarget">–</b></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><label>Animation Speed</label><span id="speedLabel" class="amber mono">Medium (250ms)</span></div>
+        <input type="range" id="speed" min="1" max="3" value="2">
+        <div class="ticks mono"><span>Fast</span><span>Medium</span><span>Slow</span></div>
+      </section>
+
+      <button id="btnRun" class="run">▶ Run Pathfinding</button>
+      <button id="btnInstant" class="btn wide">⚡ Instant Solution</button>
+      <div class="row2">
+        <button id="btnClearPath" class="btn">↺ Clear Path</button>
+        <button id="btnClear" class="btn rose">🗑 Clear Graph</button>
+      </div>
+
+      <section class="card legend">
+        <label>Canvas Legend</label>
+        <ul>
+          <li><i style="background:#3b82f6"></i>Source Node</li>
+          <li><i style="background:#ef4444"></i>Target Node</li>
+          <li><i style="background:#64748b"></i>Default Node</li>
+          <li><i style="background:#facc15"></i>Currently Visiting</li>
+          <li><i style="background:rgba(34,211,238,.55)"></i>Visited Node</li>
+          <li><i style="background:#39ff14"></i>Shortest Path</li>
+        </ul>
+      </section>
+    </aside>
+
+    <!-- ============ WORKSPACE ============ -->
+    <section class="workspace">
+      <div class="metrics">
+        <div class="metric"><div class="ico emerald">⇄</div><div><label id="costLabel">Total Distance</label><p><b id="mDist">–</b> <small id="distUnit">units</small></p></div></div>
+        <div class="metric"><div class="ico blue">◎</div><div><label>Nodes Visited</label><p><b id="mVisited">0</b> <small id="mPct">(0%)</small></p></div></div>
+        <div class="metric"><div class="ico amber">⏱</div><div><label>Execution Time</label><p><b id="mTime" class="amber">0.000</b> <small>ms</small></p></div></div>
+        <div class="metric"><div class="ico violet">➜</div><div><label>Path (Hops)</label><p><b id="mHops">–</b> <small id="mPath" class="mono">no route yet</small></p></div></div>
+      </div>
+
+      <div class="frame" id="frame">
+        <div id="map"></div>
+        <canvas id="canvas"></canvas>
+        <div id="emptyState" class="empty">
+          <h3>Your canvas is empty</h3>
+          <p>Click anywhere to add nodes, or start with a ready-made network.</p>
+          <button id="btnSampleEmpty" class="run small">Load Sample City Map</button>
+        </div>
+      </div>
+
+      <footer class="console">
+        <span class="mono blue-text">&gt;_ Console</span><i class="sep"></i>
+        <span id="consoleMsg" class="mono grow">System idle. Add nodes or load the sample city map to begin.</span>
+        <span class="mono muted">Complexity: <b id="complexity">O((V + E) log V)</b></span>
+      </footer>
+    </section>
+  </div>
+
+  <!-- ============ PROJECT GUIDE MODAL ============ -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <button id="btnCloseGuide" class="close" aria-label="Close">✕</button>
+      <h2>Project Guide</h2>
+      <h4>Quick demo</h4>
+      <ol>
+        <li>Open <b>Graph Presets → Load Sample City Map</b>.</li>
+        <li>Click <b>Select Source</b>, then a node (blue). Click <b>Select Target</b>, then a node (red).</li>
+        <li>Pick an algorithm and speed, then press <b>Run Pathfinding</b>.</li>
+        <li>Switch algorithm and run again to compare distance, visited nodes and time.</li>
+      </ol>
+      <h4>Build your own graph</h4>
+      <p>Click empty canvas to add a node. Drag from one node to another to create an edge and enter its distance.</p>
+      <h4>Talking points</h4>
+      <p><b>Dijkstra</b> uses a min-heap priority queue and always returns the cheapest weighted path. <b>BFS</b> finds the fewest hops and <b>DFS</b> dives deep first; neither considers edge weights, so they can return longer routes.</p>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
